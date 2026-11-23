@@ -1,4 +1,4 @@
 # https://contributors.home-assistant.io/apps/guides/repository/
-name: WireGuard Client
-url: "https://github.com/DerGary/ha-wireguard-client"
-maintainer: DerGary
+name: WireGuard Client (johnzweng fork)
+url: "https://github.com/johnzweng/ha-wireguard-client"
+maintainer: johnzweng (fork of DerGary/ha-wireguard-client)
