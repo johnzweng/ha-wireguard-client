@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6 (johnzweng fork)
+
+- After 5 minutes without a working connection the tunnel is rebuilt with a new random source port. Re-resolving the endpoint alone keeps the old port, and a router that was powered on together with Home Assistant can keep a broken NAT entry for that port forever (no handshake, while all other UDP traffic works).
+- Includes upstream 1.0.5 (base image update).
+
 ## 1.0.4
 
 - VPN address and allowed IPs must not overlap a local network in either direction. A larger network like `192.168.0.0/16` is refused too, it would also catch other networks behind the router.

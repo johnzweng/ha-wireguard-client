@@ -11,6 +11,13 @@ readonly IFACE=hawg0 CONF=/tmp/hawg0.conf WWW=/tmp/www
 # loop, so an older handshake means the server is not answering.
 MAX_HANDSHAKE_AGE=$((180 + $(bashio::config 'persistent_keepalive') + 15))
 readonly MAX_HANDSHAKE_AGE
+# Fork (johnzweng): after this many seconds without a working connection the
+# tunnel is rebuilt, which also picks a new random source port. Re-resolving
+# the endpoint alone keeps the old port, and a router that booted together with
+# this host can keep a broken NAT entry for that port forever (WireGuard's
+# retries every few seconds keep it alive): no handshake ever, while every
+# other UDP traffic works. Seen 2026-11-28 after both were powered on together.
+readonly REBUILD_AFTER=300
 # wg retries a failing DNS lookup on its own for minutes, which would stall
 # this loop. Fail fast instead, the loop retries every 15 seconds anyway.
 export WG_ENDPOINT_RESOLUTION_RETRIES=0
@@ -76,6 +83,7 @@ fi
 sleep 3
 
 last_state=""
+off_since=""
 while true; do
     if ! handshake=$(wg show "$IFACE" latest-handshakes | awk '{ print $2 }'); then
         bashio::log.warning "Tunnel-Interface ist verschwunden, starte neu."
@@ -86,11 +94,19 @@ while true; do
     message=""
     if ((handshake > 0 && $(date +%s) - handshake < MAX_HANDSHAKE_AGE)); then
         state=on
+        off_since=""
     else
         state=off
         message="Server antwortet nicht, Verbindung wird weiter versucht"
         # Resolve the server name again, its IP might have changed.
         timeout 10 wg set "$IFACE" peer "$server_key" endpoint "$endpoint" 2>/dev/null || true
+        # Rebuild the tunnel (new random source port) if this lasts too long.
+        off_since=${off_since:-$(date +%s)}
+        if (($(date +%s) - off_since >= REBUILD_AFTER)); then
+            bashio::log.warning "Seit ${REBUILD_AFTER} Sekunden keine Verbindung (Quellport $(wg show "$IFACE" listen-port 2>/dev/null)), Tunnel wird mit neuem Quellport neu aufgebaut."
+            write_status off "$handshake" "${rx:-0}" "${tx:-0}" "Tunnel wird neu aufgebaut" || true
+            exit 1
+        fi
     fi
 
     if [[ $state != "$last_state" ]]; then
